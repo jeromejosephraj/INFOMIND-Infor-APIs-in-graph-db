@@ -5,6 +5,7 @@ from neo4j import GraphDatabase
 from tqdm import tqdm
 import logging
 import os
+import getpass
 
 # -------------------------------------------------------
 # LOGGING SETUP
@@ -19,10 +20,14 @@ log = logging.getLogger(__name__)
 # -------------------------------------------------------
 # NEO4J CONNECTION CONFIG
 # -------------------------------------------------------
-URI = ""
-USERNAME = ""
-PASSWORD = ""
-DB_NAME = ""
+URI = os.getenv("NEO4J_URI", "bolt://localhost:7687")  # or your Neo4j URI
+USERNAME = os.getenv("NEO4J_USERNAME", "neo4j")  # your Neo4j username
+PASSWORD = "Adm!n1234" # Read from environment variable
+DB_NAME = os.getenv("NEO4J_DB_NAME", "inforapis")  # name for your new database
+
+# If password not in environment, prompt for it
+if not PASSWORD:
+    PASSWORD = getpass.getpass("Enter Neo4j password: ")
 
 driver = GraphDatabase.driver(URI, auth=(USERNAME, PASSWORD))
 
@@ -74,7 +79,24 @@ def extract_api_details(swagger_file):
 # -------------------------------------------------------
 def ensure_database():
     with driver.session(database="system") as sys_session:
-        sys_session.run(f"CREATE DATABASE {DB_NAME} IF NOT EXISTS")
+        # Check if database exists
+        result = sys_session.run("SHOW DATABASES").data()
+        db_exists = any(db['name'] == DB_NAME for db in result)
+        
+        if not db_exists:
+            sys_session.run(f"CREATE DATABASE {DB_NAME}")
+            log.info(f"Database `{DB_NAME}` created.")
+        else:
+            log.info(f"Database `{DB_NAME}` already exists.")
+        
+        # Start the database if it's not running
+        try:
+            sys_session.run(f"START DATABASE {DB_NAME}")
+            log.info(f"Database `{DB_NAME}` started.")
+        except Exception as e:
+            # Database might already be running, which is fine
+            log.debug(f"Database start check: {e}")
+    
     log.info(f"Database `{DB_NAME}` is ready.")
 
 
